@@ -73,7 +73,16 @@ h1{font-size:20px;font-weight:600;margin:4px 0 2px}
 <div class="ctl"><span>J/cm²</span><input type="range" id="jcm" step="1"><span class="val" id="jcmO"></span></div>
 <p class="hint" id="rng"></p>
 <div class="ctl"><span>Potencia (W)</span><input type="number" id="w" min="0.5" step="0.5" placeholder="Captura tu potencia"></div>
-<div class="ctl"><span>Ciclo útil</span><select id="dc"><option value="1">Continuo 100 %</option><option value="0.5">Pulsado 50 %</option><option value="0.3">Pulsado 30 %</option></select></div>
+<div class="ctl"><span>Emisión</span><select id="em"><option value="cw">Continua (100 %)</option><option value="pw">Pulsada</option></select></div>
+<div id="pulse">
+<div class="ctl"><span>Calcular con</span><select id="pmode"><option value="off">T on + T off</option><option value="hz">T on + Hz</option></select></div>
+<div class="ctl"><span>T on (ms)</span><input type="number" id="ton" min="1" step="1" value="50"></div>
+<div class="ctl" id="toffRow"><span>T off (ms)</span><input type="number" id="toff" min="0" step="1" value="50"></div>
+<div class="ctl" id="hzRow"><span>Frecuencia (Hz)</span><input type="number" id="hz" min="0.1" step="0.1" value="10"></div>
+<p id="pout" style="margin:4px 0 0;font-size:13px;line-height:1.5"></p>
+</div>
+<p style="margin:10px 0 0;padding:8px 10px;border:1px dashed var(--ac);border-radius:10px;font-size:12.5px;color:var(--ac);line-height:1.45;user-select:none">Recomendado en emisión pulsada: ciclo útil del 50 % (T on = T off). Ejemplo: 50/50 ms = 10 Hz.</p>
+<input type="hidden" id="dc" value="1">
 <div class="ctl"><span>Retirada (cm/s)</span><input type="number" id="vel" min="0.1" step="0.1" value="1"></div>
 <div class="ctl"><span>Separación vectores (cm)</span><input type="number" id="sep" min="0.2" step="0.1" value="1"></div>
 <div class="ctl" id="jmlRow"><span>Dosis por volumen (J/mL)</span><input type="number" id="jml" min="10" step="10" value="100"></div>
@@ -156,6 +165,27 @@ function calc(){
 }
 ["jcm","w","vel","sep","jml"].forEach(id=>$(id).addEventListener("input",calc));$("dc").addEventListener("change",calc);
 load();
+
+(function(){const $=id=>document.getElementById(id),PS={};
+function fire(){const d=$("dc");d.dispatchEvent(new Event("input"));d.dispatchEvent(new Event("change"))}
+function pulse(){const pw=$("em").value==="pw";$("pulse").style.display=pw?"":"none";let dc=1;
+ if(pw){const hzm=$("pmode").value==="hz";$("toffRow").style.display=hzm?"none":"";$("hzRow").style.display=hzm?"":"none";
+  const ton=+$("ton").value||0;let per,hz,toff,err="";
+  if(hzm){hz=+$("hz").value||0;per=hz>0?1000/hz:0;toff=per-ton;if(!hz)err="Escribe la frecuencia.";else if(ton<=0)err="Escribe el T on.";else if(toff<0)err=`Con ${hz} Hz el período es de ${Math.round(per*10)/10} ms: el T on no puede ser mayor.`}
+  else{toff=+$("toff").value;per=ton+toff;hz=per>0?1000/per:0;if(ton<=0)err="Escribe el T on.";else if(toff<0||$("toff").value==="")err="Escribe el T off."}
+  if(err){$("pout").innerHTML=`<span style="color:#ef4444">${err}</span>`;dc=0}
+  else{dc=ton/per;const p=Math.round(dc*1000)/10,r=x=>Math.round(x*10)/10;
+   $("pout").innerHTML=`Ciclo útil <b style="font-size:15px">${p} %</b> · período ${r(per)} ms · ${hzm?"T off "+r(toff)+" ms":r(hz)+" Hz"}`+(Math.abs(p-50)>0.5?` <span style="color:#d97706">(distinto al 50 % recomendado)</span>`:` <span style="color:#16a34a">✓</span>`)}
+  PS[S.mode]={em:"pw",pm:$("pmode").value,ton:$("ton").value,toff:$("toff").value,hz:$("hz").value}}
+ else PS[S.mode]={em:"cw"};
+ $("dc").value=dc;fire()}
+function sync(){const st=PS[S.mode];if(st){$("em").value=st.em;if(st.em==="pw"){$("pmode").value=st.pm;$("ton").value=st.ton;$("toff").value=st.toff;$("hz").value=st.hz}}
+ else{const v=$("dc").value;$("em").value=v==="1"?"cw":"pw";if(v!=="1"){$("pmode").value="off";$("ton").value=50;$("toff").value=50;$("hz").value=10}}
+ pulse()}
+["em","pmode","ton","toff","hz"].forEach(id=>{$(id).addEventListener("input",pulse);$(id).addEventListener("change",pulse)});
+const F=load;load=function(){F.apply(this,arguments);sync()};
+load()})();
+
 if("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>r.update()).catch(()=>{});let rl=false;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!rl){rl=true;location.reload()}})}
 </script>
 </body>
